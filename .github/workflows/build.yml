@@ -2,7 +2,7 @@ name: build
 
 on:
   push:
-    branches: [ main ]
+    branches: [main]
   pull_request:
   workflow_dispatch:
   workflow_call:
@@ -19,7 +19,6 @@ on:
 permissions:
   contents: read
 
-# A newer push supersedes any in-flight run for the same ref.
 concurrency:
   group: build-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -29,44 +28,43 @@ jobs:
     name: Build
     runs-on: ubuntu-latest
     timeout-minutes: 45
-
+    defaults:
+      run:
+        shell: bash
+    env:
+      HAS_CONFIGURATION_CACHE: ${{ secrets.GRADLE_ENCRYPTION_KEY != '' }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
-          persist-credentials: false
           ref: ${{ inputs.ref || github.sha }}
-
-      - name: Set up JDK
-        uses: actions/setup-java@v6
+          persist-credentials: false
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
+          # Gradle runs on 25; plugin tests launch consumer builds on 17, 21 and 25.
           java-version: |
             17
             21
             25
-
-      # Build jobs persist dependency and encrypted configuration caches.
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: wrapper
           cache-read-only: false
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
-
-      - name: Cache Kotlin/Native toolchain
+      - name: Cache Kotlin Native
         uses: actions/cache@v6
         with:
           path: ~/.konan
           key: ${{ runner.os }}-${{ runner.arch }}-konan-${{ hashFiles('**/*.gradle.kts', '**/gradle.properties', '**/gradle-wrapper.properties', '**/*.versions.toml') }}
           restore-keys: ${{ runner.os }}-${{ runner.arch }}-konan-
-
-      - name: Grant execute permission for Gradle
-        run: chmod +x gradlew
-
-      - name: Build
+      - name: Cache encrypted configuration state
+        if: env.HAS_CONFIGURATION_CACHE == 'true'
+        uses: actions/cache@v6
+        with:
+          path: .gradle/configuration-cache
+          key: ${{ runner.os }}-${{ runner.arch }}-configuration-${{ hashFiles('**/*.gradle.kts', '**/gradle.properties', '**/gradle-wrapper.properties', '**/*.versions.toml') }}-${{ github.sha }}
+          restore-keys: ${{ runner.os }}-${{ runner.arch }}-configuration-${{ hashFiles('**/*.gradle.kts', '**/gradle.properties', '**/gradle-wrapper.properties', '**/*.versions.toml') }}-
+      - name: Build and test
         run: ./gradlew build
-
       - name: Verify GitHub Release assets and anonymous consumers
         env:
           RELEASE_VERSION: 0.0.0-ci.${{ github.run_id }}
@@ -76,7 +74,6 @@ jobs:
           ./gradlew releaseAssets -PciVersion="$RELEASE_VERSION"
           bash .github/scripts/check-publication-files.sh build/release-assets --version "$RELEASE_VERSION"
           bash .github/scripts/check-release-resolution.sh --version "$RELEASE_VERSION"
-
       - name: Set up Android consumer tools
         run: |
           android_cli="$RUNNER_TEMP/android"
@@ -86,74 +83,59 @@ jobs:
           "$android_cli" --no-metrics --sdk="$android_sdk" sdk install build-tools/37.0.0 platforms/android-36
           echo "ANDROID_HOME=$android_sdk" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$android_sdk" >> "$GITHUB_ENV"
-
       - name: Sample smoke test
         run: ./samples/smoke-test.sh
-
       - name: Verify Kotlin sources are unchanged
         run: git diff --exit-code -- '*.kt' '*.kts'
-
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: test-reports
+          name: test-reports-${{ runner.os }}
           path: |
-            build/reports/tests/
-            build/test-results/
-            platform/build/reports/tests/
-            platform/build/test-results/
+            **/build/reports/tests/
+            **/build/test-results/
           if-no-files-found: ignore
 
   build-macos:
     name: Build (macOS CLI sample)
     runs-on: macos-latest
     timeout-minutes: 45
-
+    defaults:
+      run:
+        shell: bash
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
-          persist-credentials: false
           ref: ${{ inputs.ref || github.sha }}
-
-      - name: Set up JDK
-        uses: actions/setup-java@v6
+          persist-credentials: false
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
+          # Gradle runs on 25; the sample compiles and tests on 17.
           java-version: |
             17
             25
-
-      # Build jobs persist dependency and encrypted configuration caches.
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/setup-gradle@v6
         with:
           cache-read-only: false
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
-
-      - name: Cache Kotlin/Native toolchain
+      - name: Cache Kotlin Native
         uses: actions/cache@v6
         with:
           path: ~/.konan
           key: ${{ runner.os }}-${{ runner.arch }}-konan-${{ hashFiles('**/*.gradle.kts', '**/gradle.properties', '**/gradle-wrapper.properties', '**/*.versions.toml') }}
           restore-keys: ${{ runner.os }}-${{ runner.arch }}-konan-
-
-      - name: Grant execute permission for Gradle
-        run: chmod +x gradlew
-
       - name: CLI sample check and release assets
         run: |
           cd samples
           # Kotlin/Native defaults to four cache threads, exceeding this runner's CPU count.
           native_threads=$(sysctl -n hw.logicalcpu)
           ../gradlew --no-daemon -Pkotlin.native.parallelThreads="$((native_threads < 4 ? native_threads : 4))" :cli-positive:check :cli-positive:releaseAssets
-
       - name: Verify release assets
         run: |
           cd samples/cli-positive/build/release-assets
           shasum -a 256 -c SHA256SUMS
           ./cli-positive-SNAPSHOT-macos-arm64 | grep "hello kbuild"
-
       - name: Verify Kotlin sources are unchanged
         run: git diff --exit-code -- '*.kt' '*.kts'
