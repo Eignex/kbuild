@@ -41,12 +41,19 @@ for fixture in release-resolution release-downstream; do
     tar --exclude=.gradle --exclude=build --exclude=.kotlin -C "$root/samples/$fixture" -cf - . | tar -C "$destination" -xf -
 done
 
-# No GitHub tokens, Gradle project properties, Maven settings, init scripts or caches
-# are inherited. Only installed JDK paths and process essentials reach these builds.
+# No GitHub tokens, Gradle project properties, Maven settings or init scripts are inherited,
+# and every build starts from an empty Gradle home. Only installed JDK paths and process
+# essentials reach these builds.
 clean_env=(env -i "HOME=$work/home")
 for name in PATH JAVA_HOME JAVA_HOME_17_X64 JAVA_HOME_21_X64 JAVA_HOME_25_X64 LANG LC_ALL TMPDIR SYSTEMROOT; do
     if [[ -v $name ]]; then clean_env+=("$name=${!name}"); fi
 done
+# CI may lend a read-only copy of its third-party dependencies to avoid Maven Central rate limits.
+# It cannot satisfy KBuild itself: the outer build never resolves KBuild artifacts, so they still
+# come from the anonymous release layout.
+if [[ -n ${KBUILD_NESTED_DEPENDENCY_CACHE:-} ]]; then
+    clean_env+=("GRADLE_RO_DEP_CACHE=$KBUILD_NESTED_DEPENDENCY_CACHE")
+fi
 server_log=$work/http.log
 local_kbuild=false
 if [[ -z $repository ]]; then

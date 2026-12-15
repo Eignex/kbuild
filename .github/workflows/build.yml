@@ -63,6 +63,20 @@ jobs:
           path: .gradle/configuration-cache
           key: ${{ runner.os }}-${{ runner.arch }}-configuration-${{ hashFiles('**/*.gradle.kts', '**/gradle.properties', '**/gradle-wrapper.properties', '**/*.versions.toml') }}-${{ github.sha }}
           restore-keys: ${{ runner.os }}-${{ runner.arch }}-configuration-${{ hashFiles('**/*.gradle.kts', '**/gradle.properties', '**/gradle-wrapper.properties', '**/*.versions.toml') }}-
+      # Plugin tests and the resolution check run nested builds from empty Gradle homes. A read-only copy
+      # of the restored dependencies spares them a Maven Central download of every third-party artifact.
+      # The outer build must not read it: Gradle would skip its own cached files and cache cleanup would
+      # purge them.
+      - name: Lend restored dependencies to nested builds
+        run: |
+          snapshot="$RUNNER_TEMP/nested-dependency-cache"
+          mkdir -p "$snapshot"
+          modules="${GRADLE_USER_HOME:-$HOME/.gradle}/caches/modules-2"
+          if [[ -d $modules ]]; then
+            cp -a "$modules" "$snapshot/"
+            find "$snapshot" \( -name '*.lock' -o -name gc.properties \) -delete
+          fi
+          echo "KBUILD_NESTED_DEPENDENCY_CACHE=$snapshot" >> "$GITHUB_ENV"
       - name: Build and test
         run: ./gradlew build
       - name: Verify GitHub Release assets and anonymous consumers
