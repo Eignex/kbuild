@@ -74,6 +74,29 @@ class KmpPluginTest {
         }
     }
 
+    @Test
+    fun `lintDocs leaves out every JVM compilation detekt task and the compilations behind them`(
+        @TempDir dir: File,
+    ) {
+        val probe = kmpProbe(dir, "kotlin { jvm { compilations.create(\"extra\") } }")
+
+        val tasks = probe.build("lintDocs", "--dry-run").dryRunTasks()
+
+        val unexpected = listOf(":detektMainJvm", ":detektTestJvm", ":detektExtraJvm", ":compileTestKotlinJvm")
+        assertTrue(unexpected.none { it in tasks }) { "expected none of $unexpected, got:\n$tasks" }
+        assertTrue(":detektCommonMainSourceSet" in tasks) { "expected source-set detekt, got:\n$tasks" }
+    }
+
+    // The detekt plugin wires its own aggregate into `check`; the aggregate stays disabled and
+    // needs no compilation, so only the analysis tasks are asserted absent.
+    @Test
+    fun `disabled lint leaves detekt analysis out of check`(@TempDir dir: File) {
+        val tasks = kmpProbe(dir, "eignexLint { enabled.set(false) }").build("check", "--dry-run").dryRunTasks()
+
+        val analysis = tasks.filter { it.startsWith(":detekt") && it != ":detekt" }
+        assertTrue(analysis.isEmpty()) { "expected no detekt analysis tasks, got:\n$tasks" }
+    }
+
     /** The task paths a `--dry-run` build reported, each printed as `:path SKIPPED`. */
     private fun BuildResult.dryRunTasks(): List<String> =
         output.lineSequence().mapNotNull { line ->

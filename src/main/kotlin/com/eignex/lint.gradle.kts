@@ -4,6 +4,8 @@ import com.eignex.kbuild.getOrCreateEignexBuildExtension
 import com.eignex.kbuild.KBUILD_JVM_TOOLCHAIN
 import dev.detekt.gradle.Detekt
 import dev.detekt.gradle.DetektCreateBaselineTask
+import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
+import org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType
 
 plugins {
     id("dev.detekt")
@@ -139,7 +141,10 @@ tasks.register<Detekt>("formatKotlin") {
     outputs.upToDateWhen { false }
 }
 
-val detektVerificationTasks = tasks.withType<Detekt>().matching { it.name != "formatKotlin" }
+// A disabled task still pulls in its dependencies, and a type-resolving detekt task depends on its
+// compilation, so `check` and `lintDocs` wire only the enabled ones. The predicate runs when the
+// task graph is built, after every task has been configured.
+val detektVerificationTasks = tasks.withType<Detekt>().matching { it.name != "formatKotlin" && it.enabled }
 
 tasks.withType<DetektCreateBaselineTask>().configureEach {
     dependsOn(writeEignexDetektConfig)
@@ -162,13 +167,20 @@ afterEvaluate {
     }
 }
 
-// On KMP the detekt plugin adds a JVM-shaped pair that puts commonMain and jvmMain in one
+// On KMP the detekt plugin adds a task per JVM compilation that puts commonMain and jvmMain in one
 // compilation: every expect shares a module with its actual, resolution breaks, and an actual
 // reads as undocumented. The per-source-set tasks cover the same files, so no coverage is lost.
 pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
-    tasks.matching { it.name == "detektMainJvm" || it.name == "detektTestJvm" }.configureEach {
-        enabled = false
-    }
+    extensions.getByType<KotlinMultiplatformExtension>().targets
+        .matching { it.platformType == KotlinPlatformType.jvm }
+        .configureEach {
+            val target = name
+            compilations.configureEach {
+                val taskName = "detekt" + name.replaceFirstChar(Char::uppercaseChar) +
+                    target.replaceFirstChar(Char::uppercaseChar)
+                tasks.matching { it.name == taskName }.configureEach { enabled = false }
+            }
+        }
 }
 
 // Detekt registers an aggregate `detekt` task that re-scans the whole source tree on top of the
