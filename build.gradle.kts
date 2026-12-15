@@ -45,6 +45,10 @@ tasks.named<Test>("test") {
             .get().metadata.installationPath.asFile.absolutePath
     }
     systemProperty("kbuild.test.javaInstallations", testJdks.joinToString(","))
+    // TestKit builds inherit this environment, so they reuse the dependencies CI lends them.
+    providers.environmentVariable("KBUILD_NESTED_DEPENDENCY_CACHE").orNull?.let {
+        environment("GRADLE_RO_DEP_CACHE", it)
+    }
 }
 
 val generatedVersionDir = layout.buildDirectory.dir("generated/kbuildVersion/kotlin")
