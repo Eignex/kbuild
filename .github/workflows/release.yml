@@ -13,10 +13,9 @@ on:
 permissions:
   contents: read
 
-# Never cancel a tag release while its assets are being uploaded or verified.
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
 jobs:
   prepare:
@@ -28,26 +27,27 @@ jobs:
       dry_run: ${{ steps.version.outputs.dry_run }}
       revision: ${{ steps.version.outputs.revision }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
-          persist-credentials: false
           ref: ${{ github.sha }}
+          persist-credentials: false
       - name: Resolve release version
         id: version
+        shell: bash
         env:
           DRY_RUN: ${{ inputs.dryRun == true }}
         run: |
-          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" == v* ]]; then
-            version="${GITHUB_REF_NAME#v}"
+          core='(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            if [[ ! "$GITHUB_REF_NAME" =~ ^v${core}$ ]]; then
+              echo '::error::Use a vX.Y.Z release tag' >&2
+              exit 1
+            fi
+            version=${GITHUB_REF_NAME#v}
           elif [[ "$DRY_RUN" == true ]]; then
             version="0.0.0-dry-run.$GITHUB_RUN_ID"
           else
-            echo "Publishing requires a version tag; use dryRun on a branch." >&2
-            exit 1
-          fi
-          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ || "$version" == *SNAPSHOT* ]]; then
-            echo "Expected a pinned release version, got: $version" >&2
+            echo '::error::Publishing requires a version tag; use dryRun on a branch' >&2
             exit 1
           fi
           {
@@ -56,7 +56,7 @@ jobs:
             echo "revision=$(git rev-parse HEAD)"
           } >> "$GITHUB_OUTPUT"
 
-  # Tags and manual runs use the same Linux, Android, and macOS gate as pull requests.
+  # Tags and manual runs use the same Linux, Android and macOS gate as pull requests.
   validate:
     needs: prepare
     uses: ./.github/workflows/build.yml
@@ -72,74 +72,65 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: write
+    defaults:
+      run:
+        shell: bash
     env:
+      HAS_CONFIGURATION_CACHE: ${{ secrets.GRADLE_ENCRYPTION_KEY != '' }}
       RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
       DRY_RUN: ${{ needs.prepare.outputs.dry_run }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.prepare.outputs.revision }}
           persist-credentials: false
           fetch-depth: 0
-
-      - name: Set up JDK
-        uses: actions/setup-java@v6
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
+          # Gradle runs on 25; plugin tests launch consumer builds on 17, 21 and 25.
           java-version: |
             17
             21
             25
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: wrapper
           cache-read-only: true
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
-
-      - name: Restore Kotlin/Native toolchain
+      - name: Restore Kotlin Native
         uses: actions/cache/restore@v6
         with:
           path: ~/.konan
           key: ${{ runner.os }}-${{ runner.arch }}-konan-${{ hashFiles('**/*.gradle.kts', '**/gradle.properties', '**/gradle-wrapper.properties', '**/*.versions.toml') }}
           restore-keys: ${{ runner.os }}-${{ runner.arch }}-konan-
-
-      - name: Build, test, and stage release assets
-        run: ./gradlew build releaseAssets -PciVersion="$RELEASE_VERSION"
-
+      - name: Restore encrypted configuration state
+        if: env.HAS_CONFIGURATION_CACHE == 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: .gradle/configuration-cache
+          key: ${{ runner.os }}-${{ runner.arch }}-configuration-${{ hashFiles('**/*.gradle.kts', '**/gradle.properties', '**/gradle-wrapper.properties', '**/*.versions.toml') }}-${{ github.sha }}
+          restore-keys: ${{ runner.os }}-${{ runner.arch }}-configuration-${{ hashFiles('**/*.gradle.kts', '**/gradle.properties', '**/gradle-wrapper.properties', '**/*.versions.toml') }}-
+      # validate already built and tested this revision.
+      - name: Stage release assets
+        run: ./gradlew releaseAssets -PciVersion="$RELEASE_VERSION"
       - name: Validate release layout and anonymous consumers before publishing
         run: |
           bash .github/scripts/check-publication-files.sh build/release-assets --version "$RELEASE_VERSION"
           bash .github/scripts/check-release-resolution.sh --version "$RELEASE_VERSION"
-
       - name: Upload validated assets for inspection
         uses: actions/upload-artifact@v7
         with:
           name: kbuild-release-assets
           path: build/release-assets/
           if-no-files-found: error
-
       - name: Create public GitHub Release with assets
         if: env.DRY_RUN != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: ./gradlew :publishToGitHubRelease -PciVersion="$RELEASE_VERSION"
-
       - name: Verify anonymous resolution from the public release
         if: env.DRY_RUN != 'true'
         # Only PATH/JDK paths/locale reach the isolated HOME/Gradle homes.
         run: |
           bash .github/scripts/check-release-resolution.sh --version "$RELEASE_VERSION" \
             --repository-url "https://github.com/$GITHUB_REPOSITORY/releases/download"
-
-      - name: Upload test reports
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: release-test-reports
-          path: |
-            **/build/reports/tests/
-            **/build/test-results/
-          if-no-files-found: ignore
