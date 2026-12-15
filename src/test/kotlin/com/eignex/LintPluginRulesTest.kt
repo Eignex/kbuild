@@ -223,7 +223,7 @@ class LintPluginRulesTest {
         val result = probe.build("check")
 
         result.assertOutcome(":detekt", TaskOutcome.SKIPPED)
-        result.assertOutcome(":detektMainSourceSet", TaskOutcome.SKIPPED)
+        assertNull(result.task(":detektMainSourceSet")) { result.output }
         result.assertOutcome(":detektMain", TaskOutcome.SUCCESS)
     }
 

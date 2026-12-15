@@ -30,7 +30,7 @@ class JvmPluginTest {
     fun `check runs detekt and the tests`(@TempDir dir: File) {
         val output = writeProbe(dir).build("check", "--dry-run").output
         // com.eignex.lint is applied by this plugin, so a jvm module gets the rules for free.
-        assertTrue(":detekt SKIPPED" in output) { "expected detekt in the check graph, got:\n$output" }
+        assertTrue(":detektMain SKIPPED" in output) { "expected detekt in the check graph, got:\n$output" }
         assertTrue(":test SKIPPED" in output) { output }
     }
 
