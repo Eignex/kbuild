@@ -40,6 +40,26 @@ eignexPublish.developerId.convention("rasros")
 eignexPublish.developerName.convention("Rasmus Ros")
 eignexPublish.developerUrl.convention("https://github.com/rasros")
 
+pluginManager.withPlugin("org.jetbrains.dokka") {
+    afterEvaluate {
+        val ref = eignexPublish.dokkaSourceLinkRef.orNull ?: return@afterEvaluate
+        val repo = requireNotNull(eignexPublish.githubRepo.orNull) {
+            "Set eignexPublish.githubRepo when using dokkaSourceLinkRef."
+        }
+        val src = projectDir.resolve("src")
+        val path = src.relativeTo(rootDir).invariantSeparatorsPath
+        extensions.getByType<org.jetbrains.dokka.gradle.DokkaExtension>().dokkaSourceSets.configureEach {
+            if (sourceLinks.isEmpty()) {
+                sourceLink {
+                    localDirectory.set(src)
+                    remoteUrl("https://github.com/$repo/blob/$ref/$path")
+                    remoteLineSuffix.set("#L")
+                }
+            }
+        }
+    }
+}
+
 afterEvaluate {
     // Opt out for internal modules (benchmarks, samples): no publication, signing, or
     // projectUrl (or githubRepo, which supplies its default) is required for published metadata.

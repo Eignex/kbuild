@@ -91,7 +91,7 @@ class PlatformPublicationTest {
                   </dependency>
                   <dependency>
                     <groupId>org.jetbrains.kotlinx</groupId><artifactId>kotlinx-serialization-bom</artifactId>
-                    <version>1.12.0</version><type>pom</type><scope>import</scope>
+                    <version>1.13.0</version><type>pom</type><scope>import</scope>
                   </dependency>
                 </dependencies></dependencyManagement></project>
             """.trimIndent()))

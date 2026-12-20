@@ -1,6 +1,7 @@
 import com.eignex.kbuild.JsTestFrameworkTimeout
 import com.eignex.kbuild.applyKbuildCommonDependencies
 import com.eignex.kbuild.getOrCreateEignexBuildExtension
+import com.eignex.kbuild.configureKbuildCoverage
 import com.eignex.kbuild.configureKbuildJvm
 import org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation
 import org.jetbrains.kotlin.gradle.targets.js.nodejs.NodeJsEnvSpec
@@ -12,10 +13,11 @@ import org.jetbrains.kotlin.gradle.targets.wasm.nodejs.WasmNodeJsPlugin
 plugins {
     kotlin("multiplatform")
     id("org.jetbrains.dokka")
-    id("org.jetbrains.kotlinx.kover")
+    jacoco
 }
 
 val eignexBuild = project.getOrCreateEignexBuildExtension()
+configureKbuildCoverage(eignexBuild)
 
 apply(plugin = "com.eignex.publish")
 apply(plugin = "com.eignex.lint")
@@ -85,13 +87,5 @@ afterEvaluate {
     }
     kotlin {
         jvmToolchain(eignexBuild.jvmToolchain.get())
-    }
-    if (!eignexBuild.lintEnabled.get()) {
-        tasks.matching { it.name.startsWith("detekt") || it.name == "checkKdoc" }.configureEach {
-            enabled = false
-        }
-    }
-    if (!eignexBuild.koverEnabled.get()) {
-        tasks.matching { it.name.startsWith("kover") }.configureEach { enabled = false }
     }
 }

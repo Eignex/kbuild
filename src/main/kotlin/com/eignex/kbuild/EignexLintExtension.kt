@@ -4,7 +4,7 @@ import org.gradle.api.provider.Property
 
 /** Configuration for the `com.eignex.lint` convention plugin. */
 abstract class EignexLintExtension {
-    /** Whether lint tasks are enabled. Defaults to `true`. */
+    /** Enables lint checks, documentation validation and formatting unless disabled by [EignexBuildExtension.lintEnabled]. */
     abstract val enabled: Property<Boolean>
 
     /** Whether to include the built-in Eignex Detekt rules. Defaults to `true`. */

@@ -1,6 +1,7 @@
 import com.eignex.kbuild.EignexCliExtension
 import com.eignex.kbuild.applyKbuildCommonDependencies
 import com.eignex.kbuild.getOrCreateEignexBuildExtension
+import com.eignex.kbuild.configureKbuildCoverage
 import com.eignex.kbuild.configureKbuildJvm
 import java.security.MessageDigest
 import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
@@ -12,10 +13,11 @@ import org.jetbrains.kotlin.konan.target.HostManager
 
 plugins {
     kotlin("multiplatform")
-    id("org.jetbrains.kotlinx.kover")
+    jacoco
 }
 
 val eignexBuild = project.getOrCreateEignexBuildExtension()
+configureKbuildCoverage(eignexBuild)
 
 apply(plugin = "com.eignex.lint")
 
@@ -65,8 +67,17 @@ val generateCliBuildInfo = tasks.register("generateCliBuildInfo") {
     outputs.dir(outDir)
     doLast {
         fun esc(s: String) = s.replace("\\", "\\\\").replace("\"", "\\\"")
+            .replace("$", "\\$").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
         val pkg = packageValue.get()
-        val file = outDir.get().asFile.resolve(pkg.replace('.', '/') + "/BuildInfo.kt")
+        require(pkg.split('.').none { it.isBlank() || '/' in it || '\\' in it }) {
+            "Invalid BuildInfo package: $pkg"
+        }
+        // The task owns this source root. A package change must retire the previous object.
+        val root = outDir.get().asFile
+        val file = root.resolve(pkg.replace('.', '/') + "/BuildInfo.kt")
+        root.walkTopDown().filter { it.name == "BuildInfo.kt" && it != file }.forEach {
+            check(it.delete()) { "Could not remove obsolete $it" }
+        }
         file.parentFile.mkdirs()
         file.writeText(
             buildString {
@@ -113,14 +124,6 @@ afterEvaluate {
     if (eignexBuild.useMavenCentral.get()) repositories.mavenCentral()
     kotlin {
         jvmToolchain(eignexBuild.jvmToolchain.get())
-    }
-    if (!eignexBuild.lintEnabled.get()) {
-        tasks.matching { it.name.startsWith("detekt") || it.name == "checkKdoc" }.configureEach {
-            enabled = false
-        }
-    }
-    if (!eignexBuild.koverEnabled.get()) {
-        tasks.matching { it.name.startsWith("kover") }.configureEach { enabled = false }
     }
     if (!eignexCli.releaseAssetsEnabled.get()) return@afterEvaluate
 

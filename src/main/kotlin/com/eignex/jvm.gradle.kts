@@ -1,14 +1,16 @@
 import com.eignex.kbuild.getOrCreateEignexBuildExtension
+import com.eignex.kbuild.configureKbuildCoverage
 import com.eignex.kbuild.configureKbuildJvm
 import com.eignex.kbuild.createKbuildPlatformConfiguration
 
 plugins {
     kotlin("jvm")
     id("org.jetbrains.dokka")
-    id("org.jetbrains.kotlinx.kover")
+    jacoco
 }
 
 val eignexBuild = project.getOrCreateEignexBuildExtension()
+configureKbuildCoverage(eignexBuild)
 
 apply(plugin = "com.eignex.publish")
 apply(plugin = "com.eignex.lint")
@@ -45,13 +47,5 @@ afterEvaluate {
     }
     if (eignexBuild.useKotlinTestDependency.get()) {
         dependencies { "testImplementation"(kotlin("test")) }
-    }
-    if (!eignexBuild.lintEnabled.get()) {
-        tasks.matching { it.name.startsWith("detekt") || it.name == "checkKdoc" }.configureEach {
-            enabled = false
-        }
-    }
-    if (!eignexBuild.koverEnabled.get()) {
-        tasks.matching { it.name.startsWith("kover") }.configureEach { enabled = false }
     }
 }

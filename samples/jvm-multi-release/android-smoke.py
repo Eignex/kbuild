@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 sample = Path(__file__).resolve().parent
 sdk = Path(os.environ.get("ANDROID_HOME") or os.environ["ANDROID_SDK_ROOT"])
 jdk = Path(os.environ["JAVA_HOME"])
-tools = sdk / "build-tools" / os.environ.get("ANDROID_BUILD_TOOLS", "37.0.0")
+tools = sample / "build/android-libraries/tools"
 android = sdk / "platforms" / os.environ.get("ANDROID_PLATFORM", "android-36") / "android.jar"
 module = sample / "build/staging-repo/com/eignex/jvm-multi-release-jvm/1.0-SNAPSHOT"
 metadata = ET.parse(module / "maven-metadata.xml")
@@ -18,6 +18,7 @@ artifact = module / f"jvm-multi-release-jvm-{version}.jar"
 libraries = sorted((sample / "build/android-libraries").glob("*.jar"))
 assert artifact.is_file(), "Publish the sample to local staging first"
 assert libraries, "Run :jvm-multi-release:copyAndroidLibraries first"
+assert list(tools.glob("r8-*.jar")), "Run :jvm-multi-release:copyAndroidLibraries to resolve D8/R8"
 out = sample / "build/android-consumer"
 classes = out / "classes"
 classes.mkdir(parents=True, exist_ok=True)
@@ -34,7 +35,7 @@ run(jdk / "bin/jar", "--create", "--file", consumer, "-C", classes, ".")
 for compiler in ("D8", "R8"):
     destination = out / compiler.lower()
     destination.mkdir(parents=True, exist_ok=True)
-    args = [jdk / "bin/java", "-cp", tools / "lib/d8.jar", f"com.android.tools.r8.{compiler}",
+    args = [jdk / "bin/java", "-cp", tools / "*", f"com.android.tools.r8.{compiler}",
             "--release", "--min-api", "24", "--lib", android, "--output", destination]
     for library in libraries:
         args.extend(["--lib", library])

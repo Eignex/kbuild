@@ -215,6 +215,24 @@ class LintPluginRulesTest {
         result.assertOutcome(":detektMain", TaskOutcome.SKIPPED)
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = ["eignexBuild { lintEnabled.set(false) }", "eignexLint { enabled.set(false) }"])
+    fun `both lint switches disable formatting and documentation checks without disabling publication`(
+        optOut: String, @TempDir dir: File,
+    ) {
+        val probe = kmpProbe(dir, optOut)
+        val original = "internal class Unformatted  \n"
+        val source = probe.write("src/commonMain/kotlin/Unformatted.kt", original)
+        val result = probe.build("formatKotlin", "lintDocs", "checkKdoc", "checkNativeSafeTestNames", "--configuration-cache")
+        for (task in listOf("formatKotlin", "lintDocs", "checkKdoc", "checkNativeSafeTestNames")) {
+            result.assertOutcome(":$task", TaskOutcome.SKIPPED)
+        }
+        assertEquals(original, source.readText())
+        assertNull(result.task(":dokkaGenerate"))
+        assertNull(result.task(":detektCommonMainSourceSet"))
+        assertTrue(":dokkaGeneratePublicationHtml" in probe.build("dokkaGenerate", "--dry-run").output)
+    }
+
     @Test
     fun `every source file is analysed by exactly one detekt task`(@TempDir dir: File) {
         val probe = lintProbe(dir)

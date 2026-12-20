@@ -14,6 +14,7 @@ plugins {
 val eignexLint = extensions.create<EignexLintExtension>("eignexLint")
 val eignexBuild = project.getOrCreateEignexBuildExtension()
 eignexLint.enabled.convention(true)
+val lintEnabled = eignexBuild.lintEnabled.zip(eignexLint.enabled) { build, lint -> build && lint }
 eignexLint.useEignexConfig.convention(true)
 eignexLint.autoCorrect.convention(false)
 eignexLint.htmlReport.convention(true)
@@ -110,7 +111,6 @@ val writeEignexDetektConfig = tasks.register("writeEignexDetektConfig") {
 
 detekt {
     buildUponDefaultConfig = true
-    enableCompilerPlugin = true
     config.setFrom(
         files(eignexDetektConfigFile),
         rootProject.files("detekt.yml").filter { it.exists() }
@@ -158,10 +158,10 @@ afterEvaluate {
         reports.html.required.set(eignexLint.htmlReport.get())
         reports.sarif.required.set(eignexLint.sarifReport.get())
     }
-    if (!eignexLint.enabled.get()) {
+    if (!lintEnabled.get()) {
         tasks.withType<Detekt>().configureEach { enabled = false }
         tasks.withType<DetektCreateBaselineTask>().configureEach { enabled = false }
-        tasks.matching { it.name == "checkKdoc" || it.name == "checkNativeSafeTestNames" }.configureEach {
+        tasks.matching { it.name in setOf("checkKdoc", "checkNativeSafeTestNames", "lintDocs") }.configureEach {
             enabled = false
         }
     }
@@ -338,6 +338,15 @@ pluginManager.withPlugin("org.jetbrains.dokka") {
             reportUndocumented.set(false)
         }
     }
+    // Publishing still needs Dokka when lint is off. Only attach validation when requested.
+    afterEvaluate {
+        if (!lintEnabled.get()) return@afterEvaluate
+        lintDocs.configure { dependsOn(tasks.named("dokkaGenerate")) }
+        configureDokkaValidation()
+    }
+}
+
+fun configureDokkaValidation() {
     // Dokka 2 dropped failOnWarning; emulate by scanning the worker log.
     tasks.withType<org.jetbrains.dokka.gradle.tasks.DokkaGenerateTask>().configureEach {
         doLast {
@@ -357,9 +366,6 @@ pluginManager.withPlugin("org.jetbrains.dokka") {
                 )
             }
         }
-    }
-    lintDocs.configure {
-        dependsOn(tasks.named("dokkaGenerate"))
     }
 }
 
