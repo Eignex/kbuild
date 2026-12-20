@@ -23,9 +23,15 @@ kotlin {
     sourceSets.commonTest.dependencies { implementation(kotlin("test")) }
 }
 
-// Makes runtime dependencies available to the independent Android consumer.
+// Build Tools 37's bundled D8 cannot read Kotlin 2.5 metadata. Keep the dexer
+// separate from both the library's runtime classpath and its published variants.
+repositories {
+    google { content { includeModule("com.android.tools", "r8") } }
+}
+val androidCompiler = configurations.detachedConfiguration(dependencies.create("com.android.tools:r8:9.6.3"))
 val runtimeClasspath = configurations.named("jvmRuntimeClasspath")
-tasks.register<Copy>("copyAndroidLibraries") {
+tasks.register<Sync>("copyAndroidLibraries") {
     from(runtimeClasspath)
+    from(androidCompiler) { into("tools") }
     into(layout.buildDirectory.dir("android-libraries"))
 }

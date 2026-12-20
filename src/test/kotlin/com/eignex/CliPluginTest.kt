@@ -68,6 +68,28 @@ class CliPluginTest {
     }
 
     @Test
+    fun `build info preserves literal metadata and removes the previous package without cleaning`(@TempDir dir: File) {
+        val probe = writeProbe(dir, cliBlock = """
+            eignexCli {
+                mainClass = "com.example.MainKt"
+                buildInfoPackage = providers.gradleProperty("pkg")
+                appName = providers.gradleProperty("title")
+            }
+        """)
+        val title = "Costs in \$USD\r\n\t\"C:\\tools\""
+        probe.build("generateCliBuildInfo", "-Ppkg=com.old", "-Ptitle=$title", "--configuration-cache")
+        val previous = probe.file("$GENERATED/com/old/BuildInfo.kt")
+        assertTrue(previous.isFile)
+        probe.write("src/commonMain/kotlin/com/example/Main.kt", """
+            package com.example
+            fun main() { print(BuildInfo.NAME) }
+        """.trimIndent())
+        val result = probe.build("runJvm", "-Ppkg=com.example", "-Ptitle=$title", "--configuration-cache")
+        assertFalse(previous.exists())
+        assertTrue(title.replace("\r\n", "\n") in result.output.replace("\r\n", "\n")) { result.output }
+    }
+
+    @Test
     fun `build info package falls back to the group when mainClass is unset`(@TempDir dir: File) {
         val probe = writeProbe(dir, cliBlock = "eignexCli { entryPoint = \"com.example.main\" }")
         probe.build("generateCliBuildInfo")

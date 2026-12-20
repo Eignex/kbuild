@@ -13,6 +13,45 @@ import java.io.File
  */
 class JvmPluginTest {
 
+    @Test
+    fun `Dokka source links use the configured ref and module directory and respect overrides`(@TempDir dir: File) {
+        val probe = probe(dir, """
+            plugins { id("com.eignex.jvm") }
+            eignexPublish {
+                publish.set(false)
+                githubRepo.set("Eignex/repository")
+                dokkaSourceLinkRef.set("v1.2.3")
+            }
+            afterEvaluate {
+                val link = dokka.dokkaSourceSets.getByName("main").sourceLinks.single()
+                check(link.localDirectory.get().asFile == projectDir.resolve("src"))
+                check(link.remoteUrl.get().toString() == "https://github.com/Eignex/repository/blob/v1.2.3/src")
+                check(link.remoteLineSuffix.get() == "#L")
+            }
+        """)
+        probe.file("settings.gradle.kts").appendText("include(\"lib\")\n")
+        probe.write("lib/build.gradle.kts", """
+            plugins { id("com.eignex.kmp") }
+            kotlin { jvm() }
+            eignexPublish {
+                publish.set(false)
+                githubRepo.set("Eignex/repository")
+                dokkaSourceLinkRef.set("main")
+            }
+            dokka.dokkaSourceSets.named("jvmMain") {
+                sourceLink { remoteUrl("https://example.org/custom") }
+            }
+            afterEvaluate {
+                val sets = dokka.dokkaSourceSets
+                val link = sets.getByName("commonMain").sourceLinks.single()
+                check(link.localDirectory.get().asFile == projectDir.resolve("src"))
+                check(link.remoteUrl.get().toString() == "https://github.com/Eignex/repository/blob/main/lib/src")
+                check(sets.getByName("jvmMain").sourceLinks.single().remoteUrl.get().toString() == "https://example.org/custom")
+            }
+        """.trimIndent())
+        probe.build("help", "--configuration-cache")
+    }
+
     // Central rejects a release without sources and javadoc jars, and an empty javadoc jar passes
     // that check while being useless, hence the dokka dependency.
     @Test

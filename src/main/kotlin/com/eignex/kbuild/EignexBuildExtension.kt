@@ -48,18 +48,21 @@ abstract class EignexBuildExtension {
     /** Version of the platform BOM. Defaults to this build's platform version. */
     abstract val platformVersion: Property<String>
 
-    /** Node.js version used by JS and Wasm tests. Defaults to `26.12.1`. */
+    /** Node.js version used by JS and Wasm tests. Defaults to `26.15.1`. */
     abstract val nodeVersion: Property<String>
 
     /** JavaScript test timeout. Defaults to `120s`. */
     abstract val jsTestTimeout: Property<String>
 
-    /** Whether the convention's Kover plugin tasks should be enabled. */
-    abstract val koverEnabled: Property<Boolean>
+    /** Enables JaCoCo instrumentation and JVM coverage reports. Defaults to `true`. */
+    abstract val coverageEnabled: Property<Boolean>
+
+    /** Compatibility alias for [coverageEnabled]. */
+    val koverEnabled: Property<Boolean> get() = coverageEnabled
 
     /** Whether Kotlin ABI validation is enabled for KMP projects. Defaults to `true`. */
     abstract val abiValidationEnabled: Property<Boolean>
 
-    /** Whether the convention's Detekt tasks should be enabled. */
+    /** Enables lint checks, documentation validation and formatting unless disabled by [EignexLintExtension.enabled]. */
     abstract val lintEnabled: Property<Boolean>
 }

@@ -18,7 +18,6 @@ dependencies {
     implementation(libs.kotlin.gradle.plugin)
     implementation(libs.kotlin.serialization.gradle.plugin)
     implementation(libs.dokka.gradle.plugin)
-    implementation(libs.kover.gradle.plugin)
     implementation(libs.maven.central.publishing.gradle.plugin)
     implementation(libs.detekt.gradle.plugin)
 
@@ -59,6 +58,8 @@ val generateKbuildVersion = tasks.register("generateKbuildVersion") {
     // The convention plugins are precompiled scripts, which get no version-catalog accessors, so
     // the versions they need are handed over as generated constants instead.
     val detektVer = libs.versions.detekt.get()
+    val jacocoVer = libs.versions.jacoco.get()
+    inputs.property("jacocoVersion", jacocoVer)
     inputs.property("version", ver)
     inputs.property("detektVersion", detektVer)
     outputs.dir(outDir)
@@ -68,6 +69,7 @@ val generateKbuildVersion = tasks.register("generateKbuildVersion") {
         file.writeText(
             "package com.eignex.internal\n\n" +
                 "internal const val KBUILD_VERSION: String = \"$ver\"\n" +
+                "internal const val JACOCO_VERSION: String = \"$jacocoVer\"\n" +
                 "internal const val DETEKT_VERSION: String = \"$detektVer\"\n"
         )
     }

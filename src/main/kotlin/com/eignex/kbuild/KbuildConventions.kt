@@ -25,9 +25,9 @@ internal fun Project.getOrCreateEignexBuildExtension(): EignexBuildExtension =
         it.defaultGroup.convention("com.eignex")
         it.platformArtifact.convention("kbuild-platform")
         it.platformVersion.convention(KBUILD_VERSION)
-        it.nodeVersion.convention("26.12.1")
+        it.nodeVersion.convention("26.15.1")
         it.jsTestTimeout.convention("120s")
-        it.koverEnabled.convention(true)
+        it.coverageEnabled.convention(true)
         it.abiValidationEnabled.convention(true)
         it.lintEnabled.convention(true)
     }

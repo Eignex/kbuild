@@ -43,8 +43,9 @@ for module in kbuild kbuild-platform; do
         ' <<< "$variant" >/dev/null || fail "lost variant attributes: $module/$variant_name"
         if [[ $module == kbuild && $variant_name == runtimeElements ]]; then
             jq -e '
-                (["asm", "kotlin-gradle-plugin", "dokka-gradle-plugin", "kover-gradle-plugin",
-                  "gradle-maven-central-publishing", "detekt-gradle-plugin"] - [.dependencies[]?.module]) == []
+                (["asm", "kotlin-gradle-plugin", "dokka-gradle-plugin",
+                  "gradle-maven-central-publishing", "detekt-gradle-plugin"] - [.dependencies[]?.module]) == [] and
+                all(.dependencies[]?; .module != "kover-gradle-plugin")
             ' <<< "$variant" >/dev/null || fail "lost transitive plugin dependencies"
         elif [[ $module == kbuild-platform ]]; then
             jq -e '
